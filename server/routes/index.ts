@@ -1,6 +1,7 @@
 import GithubAPI from '@server/api/github';
 import PushoverAPI from '@server/api/pushover';
 import TheMovieDb from '@server/api/themoviedb';
+import ListenarrAPI from '@server/api/listenarr';
 import type {
   TmdbMovieResult,
   TmdbTvResult,
@@ -27,6 +28,7 @@ import {
 import { getAppVersion, getCommitTag } from '@server/utils/appVersion';
 import restartFlag from '@server/utils/restartFlag';
 import { isPerson } from '@server/utils/typeHelpers';
+import axios from 'axios';
 import { Router } from 'express';
 import authRoutes from './auth';
 import audiobookRoutes from './audiobook';
@@ -123,6 +125,51 @@ router.get('/settings/discover', isAuthenticated(), async (_req, res) => {
 
   return res.json(sliders);
 });
+router.get<{ imageId: string }>(
+  '/images/:imageId',
+  isAuthenticated(),
+  async (req, res, next) => {
+    const settings = getSettings();
+    const listenarrSettings =
+      settings.listenarr.find((server) => server.isDefault) ??
+      settings.listenarr[0];
+
+    if (!listenarrSettings) {
+      return next({ status: 404, message: 'No Listenarr server configured.' });
+    }
+
+    try {
+      const response = await axios.get<ArrayBuffer>(
+        `${ListenarrAPI.buildUrl(listenarrSettings)}/images/${encodeURIComponent(
+          req.params.imageId
+        )}`,
+        {
+          responseType: 'arraybuffer',
+          headers: {
+            'X-Api-Key': listenarrSettings.apiKey,
+            Authorization: `ApiKey ${listenarrSettings.apiKey}`,
+          },
+        }
+      );
+
+      res.setHeader(
+        'Content-Type',
+        response.headers['content-type'] || 'image/jpeg'
+      );
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+
+      return res.send(Buffer.from(response.data));
+    } catch (e) {
+      logger.debug('Failed to proxy Listenarr image', {
+        label: 'API',
+        errorMessage: e.message,
+        imageId: req.params.imageId,
+      });
+
+      return next({ status: 404, message: 'Image not found.' });
+    }
+  }
+);
 router.get(
   '/settings/notifications/pushover/sounds',
   isAuthenticated(),

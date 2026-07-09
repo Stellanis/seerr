@@ -26,10 +26,11 @@ const PlexWatchlistSlider = () => {
   }>('/api/v1/discover/watchlist', {
     revalidateOnMount: true,
   });
+  const watchlistResults = watchlistItems?.results ?? [];
 
   if (
     (watchlistItems &&
-      watchlistItems.results.length === 0 &&
+      watchlistResults.length === 0 &&
       !user?.settings?.watchlistSyncMovies &&
       !user?.settings?.watchlistSyncTv) ||
     watchlistError
@@ -48,7 +49,7 @@ const PlexWatchlistSlider = () => {
       <Slider
         sliderKey="watchlist"
         isLoading={!watchlistItems}
-        isEmpty={!!watchlistItems && watchlistItems.results.length === 0}
+        isEmpty={!!watchlistItems && watchlistResults.length === 0}
         emptyMessage={intl.formatMessage(messages.emptywatchlist, {
           PlexWatchlistSupportLink: (msg: React.ReactNode) => (
             <a
@@ -61,7 +62,7 @@ const PlexWatchlistSlider = () => {
             </a>
           ),
         })}
-        items={watchlistItems?.results
+        items={watchlistResults
           .filter((item) => item.mediaType !== 'audiobook')
           .map((item) => (
             <TmdbTitleCard
