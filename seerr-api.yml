@@ -2912,6 +2912,166 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ServiceProfile'
+                  rootFolders:
+                    type: array
+                    items:
+                      type: object
+  /settings/listenarr:
+    get:
+      summary: Get Listenarr settings
+      description: Returns all Listenarr settings in a JSON array.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: 'Values were returned'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+    post:
+      summary: Create Listenarr instance
+      description: Creates a new Listenarr instance from the request body.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: 'New Listenarr instance created'
+          content:
+            application/json:
+              schema:
+                type: object
+  /settings/listenarr/test:
+    post:
+      summary: Test Listenarr configuration
+      description: Tests if the Listenarr configuration is valid. Returns profiles and root folders on success.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hostname:
+                  type: string
+                  example: '127.0.0.1'
+                port:
+                  type: number
+                  example: 4545
+                apiKey:
+                  type: string
+                  example: yourapikey
+                useSsl:
+                  type: boolean
+                  example: false
+                baseUrl:
+                  type: string
+              required:
+                - hostname
+                - port
+                - apiKey
+                - useSsl
+      responses:
+        '200':
+          description: Succesfully connected to Listenarr instance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ServiceProfile'
+                  rootFolders:
+                    type: array
+                    items:
+                      type: object
+  /settings/audiobookshelf:
+    get:
+      summary: Get Audiobookshelf settings
+      description: Returns Audiobookshelf settings.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: 'Values were returned'
+          content:
+            application/json:
+              schema:
+                type: object
+    post:
+      summary: Update Audiobookshelf settings
+      description: Updates Audiobookshelf settings from the request body.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: 'Audiobookshelf settings updated'
+          content:
+            application/json:
+              schema:
+                type: object
+  /settings/audiobookshelf/test:
+    post:
+      summary: Test Audiobookshelf configuration
+      description: Tests if the Audiobookshelf configuration is valid. Returns libraries on success.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hostname:
+                  type: string
+                  example: '127.0.0.1'
+                port:
+                  type: number
+                  example: 80
+                apiKey:
+                  type: string
+                  example: yourapikey
+                useSsl:
+                  type: boolean
+                  example: false
+                baseUrl:
+                  type: string
+              required:
+                - hostname
+                - port
+                - apiKey
+                - useSsl
+      responses:
+        '200':
+          description: Succesfully connected to Audiobookshelf instance
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  libraries:
+                    type: array
+                    items:
+                      type: object
   /settings/sonarr/{sonarrId}:
     put:
       summary: Update Sonarr instance
@@ -3758,6 +3918,27 @@ paths:
       responses:
         '204':
           description: Test notification attempted
+  /images/{imageId}:
+    get:
+      summary: Proxy Listenarr image
+      description: Proxies an audiobook image from Listenarr.
+      tags:
+        - other
+      parameters:
+        - in: path
+          name: imageId
+          required: true
+          schema:
+            type: string
+          description: Listenarr image ID
+      responses:
+        '200':
+          description: Image returned
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
   /settings/discover:
     get:
       summary: Get all discover sliders
@@ -5333,6 +5514,32 @@ paths:
                         - $ref: '#/components/schemas/MovieResult'
                         - $ref: '#/components/schemas/TvResult'
                         - $ref: '#/components/schemas/PersonResult'
+  /search/audiobook:
+    get:
+      summary: Search for audiobooks
+      description: Returns a list of audiobooks matching the search query.
+      tags:
+        - search
+      parameters:
+        - in: query
+          name: query
+          required: true
+          schema:
+            type: string
+            example: 'Dune'
+        - in: query
+          name: page
+          schema:
+            type: number
+            example: 1
+            default: 1
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: object
   /search/keyword:
     get:
       summary: Search for keywords
@@ -7315,6 +7522,21 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/SonarrSettings'
+  /service/listenarr:
+    get:
+      summary: Get non-sensitive Listenarr server list
+      description: Returns a list of Listenarr server IDs and names in a JSON object.
+      tags:
+        - service
+      responses:
+        '200':
+          description: Request successful
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
   /service/sonarr/{sonarrId}:
     get:
       summary: Get Sonarr server quality profiles and root folders
