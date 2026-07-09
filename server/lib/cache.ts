@@ -7,6 +7,8 @@ export type AvailableCacheIds =
   | 'rt'
   | 'imdb'
   | 'github'
+  | 'listenarr'
+  | 'audiobookshelf'
   | 'plexguid'
   | 'plextv'
   | 'plexwatchlist'
@@ -62,6 +64,8 @@ class CacheManager {
       stdTtl: 21600,
       checkPeriod: 60 * 30,
     }),
+    listenarr: new Cache('listenarr', 'Listenarr API'),
+    audiobookshelf: new Cache('audiobookshelf', 'Audiobookshelf API'),
     plexguid: new Cache('plexguid', 'Plex GUID', {
       stdTtl: 86400 * 7, // 1 week cache
       checkPeriod: 60 * 30,

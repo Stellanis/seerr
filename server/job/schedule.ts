@@ -1,4 +1,5 @@
 import { MediaServerType } from '@server/constants/server';
+import audiobookAvailabilitySync from '@server/lib/audiobookAvailabilitySync';
 import blocklistedTagsProcessor from '@server/job/blocklistedTagsProcessor';
 import availabilitySync from '@server/lib/availabilitySync';
 import downloadTracker from '@server/lib/downloadtracker';
@@ -192,6 +193,24 @@ export const startJobs = (): void => {
     }),
     running: () => availabilitySync.running,
     cancelFn: () => availabilitySync.cancel(),
+  });
+
+  scheduledJobs.push({
+    id: 'audiobook-availability-sync',
+    name: 'Audiobook Availability Sync',
+    type: 'process',
+    interval: 'minutes',
+    cronSchedule: jobs['audiobook-availability-sync'].schedule,
+    job: schedule.scheduleJob(
+      jobs['audiobook-availability-sync'].schedule,
+      () => {
+        logger.info('Starting scheduled job: Audiobook Availability Sync', {
+          label: 'Jobs',
+        });
+        audiobookAvailabilitySync.run();
+      }
+    ),
+    running: () => audiobookAvailabilitySync.running,
   });
 
   // Run download sync every minute

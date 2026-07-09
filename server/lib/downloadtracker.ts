@@ -1,5 +1,6 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import ListenarrAPI from '@server/api/listenarr';
 import { MediaType } from '@server/constants/media';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -27,6 +28,7 @@ export interface DownloadingItem {
 class DownloadTracker {
   private radarrServers: Record<number, DownloadingItem[]> = {};
   private sonarrServers: Record<number, DownloadingItem[]> = {};
+  private listenarrServers: Record<number, DownloadingItem[]> = {};
 
   public getMovieProgress(
     serverId: number,
@@ -54,14 +56,29 @@ class DownloadTracker {
     );
   }
 
+  public getAudiobookProgress(
+    serverId: number,
+    externalServiceId: number
+  ): DownloadingItem[] {
+    if (!this.listenarrServers[serverId]) {
+      return [];
+    }
+
+    return this.listenarrServers[serverId].filter(
+      (item) => item.externalId === externalServiceId
+    );
+  }
+
   public async resetDownloadTracker() {
     this.radarrServers = {};
     this.sonarrServers = {};
+    this.listenarrServers = {};
   }
 
   public updateDownloads() {
     this.updateRadarrDownloads();
     this.updateSonarrDownloads();
+    this.updateListenarrDownloads();
   }
 
   private async updateRadarrDownloads() {
@@ -216,6 +233,61 @@ class DownloadTracker {
               this.sonarrServers[ms.id] = this.sonarrServers[server.id];
             }
           });
+        }
+      })
+    );
+  }
+
+  private async updateListenarrDownloads() {
+    const settings = getSettings();
+
+    await Promise.all(
+      settings.listenarr.map(async (server) => {
+        if (!server.syncEnabled) {
+          return;
+        }
+
+        const listenarr = new ListenarrAPI({
+          apiKey: server.apiKey,
+          url: ListenarrAPI.buildUrl(server),
+        });
+
+        try {
+          const [activeDownloads, queueItems] = await Promise.all([
+            listenarr.getActiveDownloads().catch(() => []),
+            listenarr.getQueue().catch(() => []),
+          ]);
+
+          const merged = [...activeDownloads, ...queueItems];
+          this.listenarrServers[server.id] = merged
+            .filter((item) => item.audiobookId !== undefined && item.audiobookId !== null)
+            .map((item) => ({
+              externalId: item.audiobookId as number,
+              estimatedCompletionTime: item.estimatedCompletionTime
+                ? new Date(item.estimatedCompletionTime)
+                : new Date(),
+              mediaType: MediaType.AUDIOBOOK,
+              size: item.size ?? 0,
+              sizeLeft: item.sizeLeft ?? 0,
+              status: item.status ?? '',
+              timeLeft: item.timeLeft ?? '',
+              title: item.title ?? '',
+              downloadId: item.downloadId ?? String(item.id ?? ''),
+            }));
+
+          if (merged.length > 0) {
+            logger.debug(
+              `Found ${merged.length} item(s) in progress on Listenarr server: ${server.name}`,
+              { label: 'Download Tracker' }
+            );
+          }
+        } catch {
+          logger.error(
+            `Unable to get queue from Listenarr server: ${server.name}`,
+            {
+              label: 'Download Tracker',
+            }
+          );
         }
       })
     );

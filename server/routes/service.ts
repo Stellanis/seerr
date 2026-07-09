@@ -1,5 +1,6 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import ListenarrAPI from '@server/api/listenarr';
 import TheMovieDb from '@server/api/themoviedb';
 import type {
   ServiceCommonServer,
@@ -164,6 +165,52 @@ serviceRoutes.get<{ sonarrId: string }>(
     } catch (e) {
       next({ status: 500, message: e.message });
     }
+  }
+);
+
+serviceRoutes.get('/listenarr', async (_req, res) => {
+  const settings = getSettings();
+
+  const filteredListenarrServers = settings.listenarr.map((listenarr) => ({
+    id: listenarr.id,
+    name: listenarr.name,
+    isDefault: listenarr.isDefault,
+    activeDirectory: listenarr.activeDirectory,
+    activeProfileId: listenarr.activeProfileId,
+  }));
+
+  return res.status(200).json(filteredListenarrServers);
+});
+
+serviceRoutes.get<{ listenarrId: string }>(
+  '/listenarr/:listenarrId',
+  async (req, res, next) => {
+    const settings = getSettings();
+    const listenarrSettings = settings.listenarr.find(
+      (listenarr) => listenarr.id === Number(req.params.listenarrId)
+    );
+
+    if (!listenarrSettings) {
+      return next({ status: 404, message: 'Listenarr server not found.' });
+    }
+
+    const listenarr = new ListenarrAPI({
+      apiKey: listenarrSettings.apiKey,
+      url: ListenarrAPI.buildUrl(listenarrSettings),
+    });
+
+    const profiles = await listenarr.getProfiles();
+    const rootFolders = await listenarr.getRootFolders();
+
+    return res.status(200).json({
+      id: listenarrSettings.id,
+      name: listenarrSettings.name,
+      isDefault: listenarrSettings.isDefault,
+      activeDirectory: listenarrSettings.activeDirectory,
+      activeProfileId: listenarrSettings.activeProfileId,
+      profiles,
+      rootFolders,
+    });
   }
 );
 

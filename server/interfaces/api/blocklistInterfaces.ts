@@ -1,9 +1,12 @@
+import type { MediaType } from '@server/constants/media';
 import type { User } from '@server/entity/User';
 import type { PaginatedResponse } from '@server/interfaces/api/common';
 
+type MediaTypeValue = `${MediaType}`;
+
 export interface BlocklistItem {
   tmdbId: number;
-  mediaType: 'movie' | 'tv';
+  mediaType: MediaTypeValue;
   title?: string;
   createdAt?: Date;
   user?: User;

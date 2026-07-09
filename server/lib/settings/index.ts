@@ -103,6 +103,35 @@ export interface SonarrSettings extends DVRSettings {
   monitorNewItems: 'all' | 'none';
 }
 
+export interface ListenarrSettings {
+  id: number;
+  name: string;
+  hostname: string;
+  port: number;
+  apiKey: string;
+  useSsl: boolean;
+  baseUrl?: string;
+  externalUrl?: string;
+  activeProfileId?: number;
+  activeProfileName?: string;
+  activeRootFolderId?: number;
+  activeDirectory?: string;
+  isDefault: boolean;
+  syncEnabled: boolean;
+  preventSearch: boolean;
+}
+
+export interface AudiobookshelfSettings {
+  hostname: string;
+  port: number;
+  apiKey: string;
+  useSsl: boolean;
+  baseUrl?: string;
+  externalUrl?: string;
+  libraryIds: string[];
+  syncEnabled: boolean;
+}
+
 interface Quota {
   quotaLimit?: number;
   quotaDays?: number;
@@ -360,6 +389,7 @@ export type JobId =
   | 'plex-refresh-token'
   | 'radarr-scan'
   | 'sonarr-scan'
+  | 'audiobook-availability-sync'
   | 'download-sync'
   | 'download-sync-reset'
   | 'jellyfin-recently-added-scan'
@@ -379,6 +409,8 @@ export interface AllSettings {
   tautulli: TautulliSettings;
   radarr: RadarrSettings[];
   sonarr: SonarrSettings[];
+  listenarr: ListenarrSettings[];
+  audiobookshelf: AudiobookshelfSettings;
   public: PublicSettings;
   notifications: NotificationSettings;
   jobs: Record<JobId, JobSettings>;
@@ -455,6 +487,17 @@ class Settings {
       },
       radarr: [],
       sonarr: [],
+      listenarr: [],
+      audiobookshelf: {
+        hostname: '',
+        port: 13378,
+        apiKey: '',
+        useSsl: false,
+        baseUrl: '',
+        externalUrl: '',
+        libraryIds: [],
+        syncEnabled: false,
+      },
       public: {
         initialized: false,
       },
@@ -584,6 +627,9 @@ class Settings {
         'sonarr-scan': {
           schedule: '0 30 4 * * *',
         },
+        'audiobook-availability-sync': {
+          schedule: '0 */10 * * * *',
+        },
         'availability-sync': {
           schedule: '0 0 5 * * *',
         },
@@ -691,6 +737,22 @@ class Settings {
 
   set sonarr(data: SonarrSettings[]) {
     this.data.sonarr = data;
+  }
+
+  get listenarr(): ListenarrSettings[] {
+    return this.data.listenarr;
+  }
+
+  set listenarr(data: ListenarrSettings[]) {
+    this.data.listenarr = data;
+  }
+
+  get audiobookshelf(): AudiobookshelfSettings {
+    return this.data.audiobookshelf;
+  }
+
+  set audiobookshelf(data: AudiobookshelfSettings) {
+    this.data.audiobookshelf = mergeSettings(this.data.audiobookshelf, data);
   }
 
   get public(): PublicSettings {

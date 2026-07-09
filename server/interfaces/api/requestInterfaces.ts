@@ -10,12 +10,27 @@ export interface RequestResultsResponse extends PaginatedResponse {
   serviceErrors: {
     radarr: { id: number; name: string }[];
     sonarr: { id: number; name: string }[];
+    listenarr: { id: number; name: string }[];
   };
 }
 
 export type MediaRequestBody = {
   mediaType: MediaType;
   mediaId: number;
+  asin?: string;
+  isbn?: string[] | string;
+  title?: string;
+  subtitle?: string;
+  authors?: string[];
+  narrators?: string[];
+  series?: string;
+  seriesNumber?: string;
+  publishYear?: string;
+  publishedDate?: string;
+  runtime?: number;
+  description?: string;
+  imageUrl?: string;
+  source?: string;
   tvdbId?: number;
   seasons?: number[] | 'all';
   is4k?: boolean;

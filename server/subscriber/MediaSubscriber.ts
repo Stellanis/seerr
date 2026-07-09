@@ -61,9 +61,10 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
         if (
           (event[request.is4k ? 'status4k' : 'status'] ===
             MediaStatus.AVAILABLE ||
-            event[request.is4k ? 'status4k' : 'status'] ===
+          event[request.is4k ? 'status4k' : 'status'] ===
               MediaStatus.DELETED) &&
-          event.mediaType === MediaType.MOVIE
+          (event.mediaType === MediaType.MOVIE ||
+            event.mediaType === MediaType.AUDIOBOOK)
         ) {
           shouldComplete = true;
         } else if (event.mediaType === 'tv') {

@@ -18,6 +18,8 @@ const globalMessages = defineMessages('i18n', {
   completed: 'Completed',
   movie: 'Movie',
   movies: 'Movies',
+  audiobook: 'Audiobook',
+  audiobooks: 'Audiobooks',
   collection: 'Collection',
   tvshow: 'Series',
   tvshows: 'Series',

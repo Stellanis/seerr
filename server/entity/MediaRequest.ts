@@ -38,6 +38,17 @@ export class DuplicateMediaRequestError extends Error {}
 export class NoSeasonsAvailableError extends Error {}
 export class BlocklistedMediaError extends Error {}
 
+export const audiobookAsinToMediaId = (asin: string): number => {
+  let hash = 0;
+  const normalized = asin.trim().toUpperCase();
+
+  for (let i = 0; i < normalized.length; i += 1) {
+    hash = (hash * 31 + normalized.charCodeAt(i)) >>> 0;
+  }
+
+  return (hash % 2147483000) + 1;
+};
+
 type MediaRequestOptions = {
   isAutoRequest?: boolean;
 };
@@ -109,6 +120,13 @@ export class MediaRequest {
           requestBody.is4k ? '4K ' : ''
         }series requests.`
       );
+    } else if (
+      requestBody.mediaType === MediaType.AUDIOBOOK &&
+      !requestUser.hasPermission(Permission.REQUEST)
+    ) {
+      throw new RequestPermissionError(
+        'You do not have permission to make audiobook requests.'
+      );
     }
 
     const quotas = await requestUser.getQuota();
@@ -119,23 +137,47 @@ export class MediaRequest {
       throw new QuotaRestrictedError('Series Quota exceeded.');
     }
 
-    const tmdbMedia =
-      requestBody.mediaType === MediaType.MOVIE
+    const isAudiobook = requestBody.mediaType === MediaType.AUDIOBOOK;
+    const audiobookAsin = requestBody.asin?.trim().toUpperCase();
+    const audiobookMediaId =
+      isAudiobook && audiobookAsin
+        ? audiobookAsinToMediaId(audiobookAsin)
+        : requestBody.mediaId;
+
+    if (isAudiobook && !audiobookAsin) {
+      throw new Error('Audiobook ASIN missing from request.');
+    }
+
+    const tmdbMedia = !isAudiobook
+      ? requestBody.mediaType === MediaType.MOVIE
         ? await tmdb.getMovie({ movieId: requestBody.mediaId })
-        : await tmdb.getTvShow({ tvId: requestBody.mediaId });
+        : await tmdb.getTvShow({ tvId: requestBody.mediaId })
+      : undefined;
 
     let media = await mediaRepository.findOne({
       where: {
-        tmdbId: requestBody.mediaId,
+        tmdbId: audiobookMediaId,
         mediaType: requestBody.mediaType,
       },
       relations: ['requests'],
     });
 
+    if (isAudiobook && !media) {
+      media = await mediaRepository.findOne({
+        where: {
+          audiobookAsin,
+          mediaType: MediaType.AUDIOBOOK,
+        },
+        relations: ['requests'],
+      });
+    }
+
     if (!media) {
       media = new Media({
-        tmdbId: tmdbMedia.id,
-        tvdbId: requestBody.tvdbId ?? tmdbMedia.external_ids.tvdb_id,
+        tmdbId: isAudiobook ? audiobookMediaId : tmdbMedia!.id,
+        tvdbId: !isAudiobook
+          ? (requestBody.tvdbId ?? tmdbMedia!.external_ids.tvdb_id)
+          : undefined,
         status: !requestBody.is4k ? MediaStatus.PENDING : MediaStatus.UNKNOWN,
         status4k: requestBody.is4k ? MediaStatus.PENDING : MediaStatus.UNKNOWN,
         mediaType: requestBody.mediaType,
@@ -143,7 +185,7 @@ export class MediaRequest {
     } else {
       if (media.status === MediaStatus.BLOCKLISTED) {
         logger.warn('Request for media blocked due to being blocklisted', {
-          tmdbId: tmdbMedia.id,
+          tmdbId: isAudiobook ? audiobookMediaId : tmdbMedia!.id,
           mediaType: requestBody.mediaType,
           label: 'Media Request',
         });
@@ -168,12 +210,37 @@ export class MediaRequest {
       }
     }
 
+    if (isAudiobook) {
+      const isbns = Array.isArray(requestBody.isbn)
+        ? requestBody.isbn
+        : requestBody.isbn
+          ? [requestBody.isbn]
+          : [];
+
+      media.audiobookAsin = audiobookAsin;
+      media.audiobookIsbns = isbns.join(',');
+      media.audiobookTitle = requestBody.title ?? null;
+      media.audiobookSubtitle = requestBody.subtitle ?? null;
+      media.audiobookAuthors = requestBody.authors?.join('|') ?? null;
+      media.audiobookNarrators = requestBody.narrators?.join('|') ?? null;
+      media.audiobookSeries = requestBody.series ?? null;
+      media.audiobookSeriesNumber = requestBody.seriesNumber ?? null;
+      media.audiobookPublishYear = requestBody.publishYear ?? null;
+      media.audiobookPublishedDate = requestBody.publishedDate ?? null;
+      media.audiobookRuntime = requestBody.runtime ?? null;
+      media.audiobookDescription = requestBody.description ?? null;
+      media.audiobookImageUrl = requestBody.imageUrl ?? null;
+      media.audiobookSource = requestBody.source ?? null;
+    }
+
     const existing = await requestRepository
       .createQueryBuilder('request')
       .leftJoinAndSelect('request.media', 'media')
       .leftJoinAndSelect('request.requestedBy', 'user')
       .where('request.is4k = :is4k', { is4k: requestBody.is4k })
-      .andWhere('media.tmdbId = :tmdbId', { tmdbId: tmdbMedia.id })
+      .andWhere('media.tmdbId = :tmdbId', {
+        tmdbId: isAudiobook ? audiobookMediaId : tmdbMedia!.id,
+      })
       .andWhere('media.mediaType = :mediaType', {
         mediaType: requestBody.mediaType,
       })
@@ -187,7 +254,7 @@ export class MediaRequest {
         existing[0].status !== MediaRequestStatus.COMPLETED
       ) {
         logger.warn('Duplicate request for media blocked', {
-          tmdbId: tmdbMedia.id,
+            tmdbId: isAudiobook ? audiobookMediaId : tmdbMedia!.id,
           mediaType: requestBody.mediaType,
           is4k: requestBody.is4k,
           label: 'Media Request',
@@ -237,10 +304,16 @@ export class MediaRequest {
         where:
           requestBody.mediaType === MediaType.MOVIE
             ? { radarrServiceId: defaultRadarrId }
-            : { sonarrServiceId: defaultSonarrId },
+            : requestBody.mediaType === MediaType.TV
+              ? { sonarrServiceId: defaultSonarrId }
+              : {},
       });
 
       const appliedOverrideRules = overrideRules.filter((rule) => {
+        if (isAudiobook || !tmdbMedia) {
+          return false;
+        }
+
         const hasAnimeKeyword =
           'results' in tmdbMedia.keywords &&
           tmdbMedia.keywords.results.some(
@@ -384,6 +457,34 @@ export class MediaRequest {
         profileId: profileId,
         rootFolder: rootFolder,
         tags: tags,
+        isAutoRequest: options.isAutoRequest ?? false,
+      });
+
+      await requestRepository.save(request);
+      return request;
+    } else if (requestBody.mediaType === MediaType.AUDIOBOOK) {
+      await mediaRepository.save(media);
+
+      const request = new MediaRequest({
+        type: MediaType.AUDIOBOOK,
+        media,
+        requestedBy: requestUser,
+        status: user.hasPermission(
+          [Permission.AUTO_APPROVE, Permission.MANAGE_REQUESTS],
+          { type: 'or' }
+        )
+          ? MediaRequestStatus.APPROVED
+          : MediaRequestStatus.PENDING,
+        modifiedBy: user.hasPermission(
+          [Permission.AUTO_APPROVE, Permission.MANAGE_REQUESTS],
+          { type: 'or' }
+        )
+          ? user
+          : undefined,
+        is4k: false,
+        serverId: requestBody.serverId,
+        profileId: profileId,
+        rootFolder: rootFolder,
         isAutoRequest: options.isAutoRequest ?? false,
       });
 
@@ -741,7 +842,12 @@ export class MediaRequest {
     const tmdb = new TheMovieDb();
 
     try {
-      const mediaType = entity.type === MediaType.MOVIE ? 'Movie' : 'Series';
+      const mediaType =
+        entity.type === MediaType.MOVIE
+          ? 'Movie'
+          : entity.type === MediaType.TV
+            ? 'Series'
+            : 'Audiobook';
       let event: string | undefined;
       let notifyAdmin = true;
       let notifySystem = true;
@@ -824,6 +930,26 @@ export class MediaRequest {
                 .join(', '),
             },
           ],
+        });
+      } else if (entity.type === MediaType.AUDIOBOOK) {
+        notificationManager.sendNotification(type, {
+          media,
+          request: entity,
+          notifyAdmin,
+          notifySystem,
+          notifyUser: notifyAdmin ? undefined : entity.requestedBy,
+          event,
+          subject: `${media.audiobookTitle ?? 'Audiobook'}${
+            media.audiobookPublishYear
+              ? ` (${media.audiobookPublishYear})`
+              : ''
+          }`,
+          message: truncate(media.audiobookDescription ?? '', {
+            length: 500,
+            separator: /\s/,
+            omission: 'â€¦',
+          }),
+          image: media.audiobookImageUrl ?? undefined,
         });
       }
     } catch (e) {

@@ -1,5 +1,6 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import ListenarrAPI from '@server/api/listenarr';
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -173,6 +174,11 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
             type: MediaType.TV,
           });
           break;
+        case 'audiobook':
+          query = query.andWhere('request.type = :type', {
+            type: MediaType.AUDIOBOOK,
+          });
+          break;
       }
 
       const [requests, requestCount] = await query
@@ -194,6 +200,20 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
           return {
             id: sonarrSetting.id,
             profiles: await sonarr.getProfiles().catch(() => undefined),
+          };
+        })
+      );
+
+      const listenarrServers = await Promise.all(
+        settings.listenarr.map(async (listenarrSetting) => {
+          const listenarr = new ListenarrAPI({
+            apiKey: listenarrSetting.apiKey,
+            url: ListenarrAPI.buildUrl(listenarrSetting),
+          });
+
+          return {
+            id: listenarrSetting.id,
+            profiles: await listenarr.getProfiles().catch(() => undefined),
           };
         })
       );
@@ -234,6 +254,14 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
                 ?.profiles?.find((profile) => profile.id === r.profileId)?.name,
             };
           }
+          case MediaType.AUDIOBOOK: {
+            return {
+              ...r,
+              profileName: listenarrServers
+                .find((serverr) => serverr.id === r.serverId)
+                ?.profiles?.find((profile) => profile.id === r.profileId)?.name,
+            };
+          }
         }
       });
 
@@ -260,6 +288,14 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
                   (server) =>
                     server.id ===
                     (r.is4k ? r.media.serviceId4k : r.media.serviceId)
+                ),
+              };
+            }
+            case MediaType.AUDIOBOOK: {
+              return {
+                ...r,
+                canRemove: listenarrServers.some(
+                  (server) => server.id === r.media.serviceId
                 ),
               };
             }
@@ -291,6 +327,14 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
               name:
                 settings.sonarr.find((r) => r.id === s.id)?.name ||
                 `Sonarr ${s.id}`,
+            })),
+          listenarr: listenarrServers
+            .filter((s) => !s.profiles)
+            .map((s) => ({
+              id: s.id,
+              name:
+                settings.listenarr.find((r) => r.id === s.id)?.name ||
+                `Listenarr ${s.id}`,
             })),
         },
       });
@@ -357,6 +401,12 @@ requestRoutes.get('/count', async (_req, res, next) => {
       })
       .getCount();
 
+    const audiobookCount = await query
+      .where('request.type = :requestType', {
+        requestType: MediaType.AUDIOBOOK,
+      })
+      .getCount();
+
     const pendingCount = await query
       .where('request.status = :requestStatus', {
         requestStatus: MediaRequestStatus.PENDING,
@@ -409,6 +459,7 @@ requestRoutes.get('/count', async (_req, res, next) => {
       total: totalCount,
       movie: movieCount,
       tv: tvCount,
+      audiobook: audiobookCount,
       pending: pendingCount,
       approved: approvedCount,
       declined: declinedCount,
@@ -510,6 +561,13 @@ requestRoutes.put<{ requestId: string }>(
         request.profileId = req.body.profileId;
         request.rootFolder = req.body.rootFolder;
         request.tags = req.body.tags;
+        request.requestedBy = requestUser as User;
+
+        await requestRepository.save(request);
+      } else if (req.body.mediaType === MediaType.AUDIOBOOK) {
+        request.serverId = req.body.serverId;
+        request.profileId = req.body.profileId;
+        request.rootFolder = req.body.rootFolder;
         request.requestedBy = requestUser as User;
 
         await requestRepository.save(request);

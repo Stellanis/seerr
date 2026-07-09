@@ -1,5 +1,7 @@
 import type { RadarrMovieOptions } from '@server/api/servarr/radarr';
 import RadarrAPI from '@server/api/servarr/radarr';
+import type { ListenarrMetadataSearchResult } from '@server/api/listenarr';
+import ListenarrAPI from '@server/api/listenarr';
 import type {
   AddSeriesOptions,
   SonarrSeries,
@@ -178,6 +180,47 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         mediaId: entity.id,
       });
     }
+  }
+
+  private async notifyAvailableAudiobook(
+    entity: MediaRequest,
+    event?: UpdateEvent<MediaRequest>
+  ) {
+    let latestMedia: Media | null = null;
+    if (event?.manager) {
+      latestMedia = await event.manager.findOne(Media, {
+        where: { id: entity.media.id },
+      });
+    }
+    if (!latestMedia) {
+      latestMedia = await getRepository(Media).findOne({
+        where: { id: entity.media.id },
+      });
+    }
+
+    if (!latestMedia || latestMedia.status !== MediaStatus.AVAILABLE) {
+      return;
+    }
+
+    notificationManager.sendNotification(Notification.MEDIA_AVAILABLE, {
+      event: 'Audiobook Request Now Available',
+      notifyAdmin: false,
+      notifySystem: true,
+      notifyUser: entity.requestedBy,
+      subject: `${latestMedia.audiobookTitle ?? 'Audiobook'}${
+        latestMedia.audiobookPublishYear
+          ? ` (${latestMedia.audiobookPublishYear})`
+          : ''
+      }`,
+      message: truncate(latestMedia.audiobookDescription ?? '', {
+        length: 500,
+        separator: /\s/,
+        omission: 'â€¦',
+      }),
+      media: latestMedia,
+      image: latestMedia.audiobookImageUrl ?? undefined,
+      request: entity,
+    });
   }
 
   public async sendToRadarr(entity: MediaRequest): Promise<void> {
@@ -817,6 +860,150 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     }
   }
 
+  public async sendToListenarr(entity: MediaRequest): Promise<void> {
+    if (
+      entity.status !== MediaRequestStatus.APPROVED ||
+      entity.type !== MediaType.AUDIOBOOK
+    ) {
+      return;
+    }
+
+    const mediaRepository = getRepository(Media);
+    const requestRepository = getRepository(MediaRequest);
+    const settings = getSettings();
+
+    if (settings.listenarr.length === 0 && !settings.listenarr[0]) {
+      logger.warn('No Listenarr server configured, skipping request processing', {
+        label: 'Media Request',
+        requestId: entity.id,
+        mediaId: entity.media.id,
+      });
+      return;
+    }
+
+    let listenarrSettings = settings.listenarr.find(
+      (listenarr) => listenarr.isDefault
+    );
+
+    if (
+      entity.serverId !== null &&
+      entity.serverId >= 0 &&
+      listenarrSettings?.id !== entity.serverId
+    ) {
+      listenarrSettings = settings.listenarr.find(
+        (listenarr) => listenarr.id === entity.serverId
+      );
+    }
+
+    if (!listenarrSettings) {
+      logger.warn('There is no default Listenarr server configured.', {
+        label: 'Media Request',
+        requestId: entity.id,
+        mediaId: entity.media.id,
+      });
+      return;
+    }
+
+    const media = await mediaRepository.findOne({
+      where: { id: entity.media.id },
+    });
+
+    if (!media) {
+      throw new Error('Media data not found');
+    }
+
+    if (media.status === MediaStatus.AVAILABLE) {
+      entity.status = MediaRequestStatus.COMPLETED;
+      await requestRepository.save(entity);
+      return;
+    }
+
+    const listenarr = new ListenarrAPI({
+      apiKey: listenarrSettings.apiKey,
+      url: ListenarrAPI.buildUrl(listenarrSettings),
+    });
+
+    const metadata: ListenarrMetadataSearchResult = {
+      asin: media.audiobookAsin,
+      title: media.audiobookTitle,
+      subtitle: media.audiobookSubtitle,
+      authors: media.audiobookAuthors?.split('|').filter(Boolean) ?? [],
+      narrators: media.audiobookNarrators?.split('|').filter(Boolean) ?? [],
+      imageUrl: media.audiobookImageUrl,
+      runtime: media.audiobookRuntime,
+      publishYear: media.audiobookPublishYear,
+      publishedDate: media.audiobookPublishedDate,
+      series: media.audiobookSeries,
+      seriesNumber: media.audiobookSeriesNumber,
+      description: media.audiobookDescription,
+      metadataSource: media.audiobookSource,
+      isbn: media.audiobookIsbns?.split(',').filter(Boolean) ?? [],
+    };
+
+    listenarr
+      .addToLibrary({
+        metadata,
+        monitored: true,
+        qualityProfileId: entity.profileId ?? listenarrSettings.activeProfileId,
+        rootFolderPath: entity.rootFolder ?? listenarrSettings.activeDirectory,
+        searchOnAdd: !listenarrSettings.preventSearch,
+      })
+      .then(async (createdAudiobook) => {
+        const audiobook =
+          createdAudiobook?.id || !media.audiobookAsin
+            ? createdAudiobook
+            : await listenarr.getByAsin(media.audiobookAsin);
+
+        if (!audiobook?.id) {
+          throw new Error('Listenarr did not return an audiobook ID');
+        }
+
+        const latestMedia = await mediaRepository.findOne({
+          where: { id: entity.media.id },
+        });
+
+        if (!latestMedia) {
+          throw new Error('Media data not found');
+        }
+
+        latestMedia.externalServiceId = audiobook.id;
+        latestMedia.externalServiceSlug = audiobook.asin ?? media.audiobookAsin;
+        latestMedia.serviceId = listenarrSettings?.id;
+        await mediaRepository.save(latestMedia);
+
+        if (!listenarrSettings?.preventSearch) {
+          const result = await listenarr.searchAndDownload(audiobook.id);
+          if (!result.success) {
+            throw new Error(result.message ?? 'Listenarr search failed');
+          }
+        }
+      })
+      .catch(async (e) => {
+        if (entity.status !== MediaRequestStatus.FAILED) {
+          entity.status = MediaRequestStatus.FAILED;
+          await requestRepository.save(entity);
+        }
+
+        logger.warn(
+          'Something went wrong sending audiobook request to Listenarr, marking status as FAILED',
+          {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            errorMessage: e instanceof Error ? e.message : String(e),
+          }
+        );
+
+        MediaRequest.sendNotification(entity, media, Notification.MEDIA_FAILED);
+      });
+
+    logger.info('Sent request to Listenarr', {
+      label: 'Media Request',
+      requestId: entity.id,
+      mediaId: entity.media.id,
+    });
+  }
+
   public async updateParentStatus(entity: MediaRequest): Promise<void> {
     const mediaRepository = getRepository(Media);
     const media = await mediaRepository.findOne({
@@ -852,6 +1039,15 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       media[statusKey] !== MediaStatus.DELETED
     ) {
       media[statusKey] = MediaStatus.UNKNOWN;
+      await mediaRepository.save(media);
+    }
+
+    if (
+      media.mediaType === MediaType.AUDIOBOOK &&
+      entity.status === MediaRequestStatus.DECLINED &&
+      media.status !== MediaStatus.DELETED
+    ) {
+      media.status = MediaStatus.UNKNOWN;
       await mediaRepository.save(media);
     }
 
@@ -1011,6 +1207,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     try {
       await this.sendToRadarr(event.entity as MediaRequest);
       await this.sendToSonarr(event.entity as MediaRequest);
+      await this.sendToListenarr(event.entity as MediaRequest);
     } catch (e) {
       logger.error('Error while sending to *arr in afterUpdate subscriber', {
         label: 'Media Request',
@@ -1028,6 +1225,12 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         }
         if (event.entity.media.mediaType === MediaType.TV) {
           await this.notifyAvailableSeries(event.entity as MediaRequest, event);
+        }
+        if (event.entity.media.mediaType === MediaType.AUDIOBOOK) {
+          await this.notifyAvailableAudiobook(
+            event.entity as MediaRequest,
+            event
+          );
         }
       }
     } catch (e) {
@@ -1050,6 +1253,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     try {
       await this.sendToRadarr(event.entity as MediaRequest);
       await this.sendToSonarr(event.entity as MediaRequest);
+      await this.sendToListenarr(event.entity as MediaRequest);
     } catch (e) {
       logger.error('Error while sending to *arr in afterInsert subscriber', {
         label: 'Media Request',

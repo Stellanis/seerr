@@ -37,15 +37,17 @@ const RecentlyAddedSlider = () => {
       <Slider
         sliderKey="media"
         isLoading={!media}
-        items={(media?.results ?? []).map((item) => (
-          <TmdbTitleCard
-            key={`media-slider-item-${item.id}`}
-            id={item.id}
-            tmdbId={item.tmdbId}
-            tvdbId={item.tvdbId}
-            type={item.mediaType}
-          />
-        ))}
+        items={(media?.results ?? [])
+          .filter((item) => item.mediaType !== 'audiobook')
+          .map((item) => (
+            <TmdbTitleCard
+              key={`media-slider-item-${item.id}`}
+              id={item.id}
+              tmdbId={item.tmdbId}
+              tvdbId={item.tvdbId}
+              type={item.mediaType as 'movie' | 'tv'}
+            />
+          ))}
       />
     </>
   );

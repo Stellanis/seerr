@@ -4,6 +4,7 @@ import PageTitle from '@app/components/Common/PageTitle';
 import useDiscover from '@app/hooks/useDiscover';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
+import type { AudiobookResult } from '@server/models/Audiobook';
 import type {
   MovieResult,
   PersonResult,
@@ -29,8 +30,10 @@ const Search = () => {
     titles,
     fetchMore,
     error,
-  } = useDiscover<MovieResult | TvResult | PersonResult>(
-    `/api/v1/search`,
+  } = useDiscover<MovieResult | TvResult | PersonResult | AudiobookResult>(
+    router.query.type === 'audiobook'
+      ? `/api/v1/search/audiobook`
+      : `/api/v1/search`,
     {
       query: router.query.query,
     },

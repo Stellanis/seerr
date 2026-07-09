@@ -61,15 +61,17 @@ const PlexWatchlistSlider = () => {
             </a>
           ),
         })}
-        items={watchlistItems?.results.map((item) => (
-          <TmdbTitleCard
-            id={item.tmdbId}
-            key={`watchlist-slider-item-${item.ratingKey}`}
-            tmdbId={item.tmdbId}
-            type={item.mediaType}
-            isAddedToWatchlist={true}
-          />
-        ))}
+        items={watchlistItems?.results
+          .filter((item) => item.mediaType !== 'audiobook')
+          .map((item) => (
+            <TmdbTitleCard
+              id={item.tmdbId}
+              key={`watchlist-slider-item-${item.ratingKey}`}
+              tmdbId={item.tmdbId}
+              type={item.mediaType as 'movie' | 'tv'}
+              isAddedToWatchlist={true}
+            />
+          ))}
       />
     </>
   );

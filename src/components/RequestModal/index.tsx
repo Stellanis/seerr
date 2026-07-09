@@ -1,3 +1,4 @@
+import AudiobookRequestModal from '@app/components/RequestModal/AudiobookRequestModal';
 import CollectionRequestModal from '@app/components/RequestModal/CollectionRequestModal';
 import MovieRequestModal from '@app/components/RequestModal/MovieRequestModal';
 import TvRequestModal from '@app/components/RequestModal/TvRequestModal';
@@ -5,11 +6,13 @@ import { Transition } from '@headlessui/react';
 import type { MediaStatus } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
+import type { AudiobookResult } from '@server/models/Audiobook';
 
 interface RequestModalProps {
   show: boolean;
-  type: 'movie' | 'tv' | 'collection';
+  type: 'movie' | 'tv' | 'collection' | 'audiobook';
   tmdbId: number;
+  audiobook?: AudiobookResult;
   is4k?: boolean;
   editRequest?: NonFunctionProperties<MediaRequest>;
   onComplete?: (newStatus: MediaStatus) => void;
@@ -21,6 +24,7 @@ const RequestModal = ({
   type,
   show,
   tmdbId,
+  audiobook,
   is4k,
   editRequest,
   onComplete,
@@ -38,7 +42,14 @@ const RequestModal = ({
       leaveTo="opacity-0"
       show={show}
     >
-      {type === 'movie' ? (
+      {type === 'audiobook' && audiobook ? (
+        <AudiobookRequestModal
+          audiobook={audiobook}
+          onComplete={onComplete}
+          onCancel={onCancel}
+          onUpdating={onUpdating}
+        />
+      ) : type === 'movie' ? (
         <MovieRequestModal
           onComplete={onComplete}
           onCancel={onCancel}

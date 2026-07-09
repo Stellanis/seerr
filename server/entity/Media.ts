@@ -1,5 +1,6 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
+import ListenarrAPI from '@server/api/listenarr';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { MediaServerType } from '@server/constants/server';
 import { getRepository } from '@server/datasource';
@@ -98,6 +99,49 @@ class Media {
   @Column({ nullable: true })
   @Index()
   public imdbId?: string;
+
+  @Column({ nullable: true, unique: true, type: 'varchar' })
+  @Index()
+  public audiobookAsin?: string | null;
+
+  @Column({ nullable: true, type: 'text' })
+  public audiobookIsbns?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookTitle?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookSubtitle?: string | null;
+
+  @Column({ nullable: true, type: 'text' })
+  public audiobookAuthors?: string | null;
+
+  @Column({ nullable: true, type: 'text' })
+  public audiobookNarrators?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookSeries?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookSeriesNumber?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookPublishYear?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookPublishedDate?: string | null;
+
+  @Column({ nullable: true, type: 'int' })
+  public audiobookRuntime?: number | null;
+
+  @Column({ nullable: true, type: 'text' })
+  public audiobookDescription?: string | null;
+
+  @Column({ nullable: true, type: 'text' })
+  public audiobookImageUrl?: string | null;
+
+  @Column({ nullable: true, type: 'varchar' })
+  public audiobookSource?: string | null;
 
   @Column({ type: 'int', default: MediaStatus.UNKNOWN })
   @Index()
@@ -332,6 +376,21 @@ class Media {
         }
       }
     }
+
+    if (this.mediaType === MediaType.AUDIOBOOK) {
+      if (this.serviceId !== null && this.externalServiceId !== null) {
+        const settings = getSettings();
+        const server = settings.listenarr.find(
+          (listenarr) => listenarr.id === this.serviceId
+        );
+
+        if (server) {
+          this.serviceUrl = server.externalUrl
+            ? `${server.externalUrl}/library/${this.externalServiceId}`
+            : ListenarrAPI.buildUrl(server, `/library/${this.externalServiceId}`);
+        }
+      }
+    }
   }
 
   @AfterLoad()
@@ -384,6 +443,20 @@ class Media {
         this.downloadStatus4k = downloadTracker.getSeriesProgress(
           this.serviceId4k,
           this.externalServiceId4k
+        );
+      }
+    }
+
+    if (this.mediaType === MediaType.AUDIOBOOK) {
+      if (
+        this.externalServiceId !== undefined &&
+        this.externalServiceId !== null &&
+        this.serviceId !== undefined &&
+        this.serviceId !== null
+      ) {
+        this.downloadStatus = downloadTracker.getAudiobookProgress(
+          this.serviceId,
+          this.externalServiceId
         );
       }
     }

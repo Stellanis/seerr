@@ -6,6 +6,7 @@ import useVerticalScroll from '@app/hooks/useVerticalScroll';
 import globalMessages from '@app/i18n/globalMessages';
 import { MediaStatus } from '@server/constants/media';
 import type { WatchlistItem } from '@server/interfaces/api/discoverInterfaces';
+import type { AudiobookResult } from '@server/models/Audiobook';
 import type {
   CollectionResult,
   MovieResult,
@@ -15,7 +16,13 @@ import type {
 import { useIntl } from 'react-intl';
 
 type ListViewProps = {
-  items?: (TvResult | MovieResult | PersonResult | CollectionResult)[];
+  items?: (
+    | TvResult
+    | MovieResult
+    | PersonResult
+    | CollectionResult
+    | AudiobookResult
+  )[];
   plexItems?: WatchlistItem[];
   isEmpty?: boolean;
   isLoading?: boolean;
@@ -56,7 +63,7 @@ const ListView = ({
               <TmdbTitleCard
                 id={title.tmdbId}
                 tmdbId={title.tmdbId}
-                type={title.mediaType}
+                type={title.mediaType as 'movie' | 'tv'}
                 isAddedToWatchlist={true}
                 canExpand
                 mutateParent={mutateParent}
@@ -77,6 +84,25 @@ const ListView = ({
             let titleCard: React.ReactNode;
 
             switch (title.mediaType) {
+              case 'audiobook':
+                titleCard = (
+                  <TitleCard
+                    key={title.id}
+                    id={title.id}
+                    image={title.imageUrl ?? undefined}
+                    status={title.mediaInfo?.status}
+                    summary={title.description ?? undefined}
+                    title={title.title}
+                    year={title.publishYear ?? title.publishedDate ?? undefined}
+                    mediaType={title.mediaType}
+                    inProgress={
+                      (title.mediaInfo?.downloadStatus ?? []).length > 0
+                    }
+                    audiobook={title}
+                    canExpand
+                  />
+                );
+                break;
               case 'movie':
                 titleCard = (
                   <TitleCard

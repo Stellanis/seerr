@@ -29,7 +29,7 @@ interface StatusBadgeProps {
   plexUrl?: string;
   serviceUrl?: string;
   tmdbId?: number;
-  mediaType?: 'movie' | 'tv';
+  mediaType?: 'movie' | 'tv' | 'audiobook';
   title?: string | string[];
   statusLabelOverride?: string;
 }
@@ -64,13 +64,17 @@ const StatusBadge = ({
       is4k
         ? [
             Permission.REQUEST_4K,
-            mediaType === 'movie'
+            mediaType === 'audiobook'
+              ? Permission.REQUEST
+              : mediaType === 'movie'
               ? Permission.REQUEST_4K_MOVIE
               : Permission.REQUEST_4K_TV,
           ]
         : [
             Permission.REQUEST,
-            mediaType === 'movie'
+            mediaType === 'audiobook'
+              ? Permission.REQUEST
+              : mediaType === 'movie'
               ? Permission.REQUEST_MOVIE
               : Permission.REQUEST_TV,
           ],
@@ -79,7 +83,9 @@ const StatusBadge = ({
       }
     ) &&
     (!is4k ||
-      (mediaType === 'movie'
+      (mediaType === 'audiobook'
+        ? false
+        : mediaType === 'movie'
         ? settings.currentSettings.movie4kEnabled
         : settings.currentSettings.series4kEnabled))
   ) {
@@ -94,16 +100,28 @@ const StatusBadge = ({
     });
   } else if (hasPermission(Permission.MANAGE_REQUESTS)) {
     if (mediaType && tmdbId) {
-      mediaLink = `/${mediaType}/${tmdbId}?manage=1`;
+      mediaLink =
+        mediaType === 'audiobook'
+          ? undefined
+          : `/${mediaType}/${tmdbId}?manage=1`;
       mediaLinkDescription = intl.formatMessage(messages.managemedia, {
         mediaType: intl.formatMessage(
-          mediaType === 'movie' ? globalMessages.movie : globalMessages.tvshow
+          mediaType === 'movie'
+            ? globalMessages.movie
+            : mediaType === 'audiobook'
+              ? globalMessages.audiobook
+              : globalMessages.tvshow
         ),
       });
     } else if (hasPermission(Permission.ADMIN) && serviceUrl) {
       mediaLink = serviceUrl;
       mediaLinkDescription = intl.formatMessage(messages.openinarr, {
-        arr: mediaType === 'movie' ? 'Radarr' : 'Sonarr',
+        arr:
+          mediaType === 'movie'
+            ? 'Radarr'
+            : mediaType === 'audiobook'
+              ? 'Listenarr'
+              : 'Sonarr',
       });
     }
   }

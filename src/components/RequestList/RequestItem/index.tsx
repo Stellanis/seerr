@@ -25,6 +25,7 @@ import type { RequestResultsResponse } from '@server/interfaces/api/requestInter
 import type { MovieDetails } from '@server/models/Movie';
 import type { TvDetails } from '@server/models/Tv';
 import axios from 'axios';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useInView } from 'react-intersection-observer';
@@ -303,8 +304,11 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
   const intl = useIntl();
   const { user, hasPermission } = useUser();
   const [showEditModal, setShowEditModal] = useState(false);
+  const isAudiobookRequest = request.type === 'audiobook';
   const url =
-    request.type === 'movie'
+    isAudiobookRequest
+      ? null
+      : request.type === 'movie'
       ? `/api/v1/movie/${request.media.tmdbId}`
       : `/api/v1/tv/${request.media.tmdbId}`;
   const { data: title, error } = useSWR<MovieDetails | TvDetails>(
@@ -383,6 +387,165 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
     iOSPlexUrl: requestData?.media?.iOSPlexUrl,
     iOSPlexUrl4k: requestData?.media?.iOSPlexUrl4k,
   });
+
+  if (isAudiobookRequest && requestData) {
+    const audiobookTitle =
+      requestData.media.audiobookTitle ?? intl.formatMessage(messages.unknowntitle);
+    const audiobookAuthors =
+      requestData.media.audiobookAuthors?.split('|').filter(Boolean) ?? [];
+
+    return (
+      <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-2 text-gray-400 shadow-md ring-1 ring-gray-700 xl:h-28 xl:flex-row">
+        <div className="relative flex w-full flex-col justify-between overflow-hidden sm:flex-row">
+          <div className="relative z-10 flex w-full items-center overflow-hidden pl-4 pr-4 sm:pr-0 xl:w-7/12 2xl:w-2/3">
+            <Link
+              href={`/audiobook/${requestData.media.audiobookAsin ?? requestData.media.tmdbId}`}
+              className="relative h-[72px] w-12 flex-shrink-0 scale-100 transform-gpu overflow-hidden rounded-md bg-gray-900 transition duration-300 hover:scale-105"
+            >
+              {requestData.media.audiobookImageUrl ? (
+                <Image
+                  src={requestData.media.audiobookImageUrl}
+                  alt=""
+                  fill
+                  sizes="3rem"
+                  unoptimized
+                  className="object-cover"
+                />
+              ) : null}
+            </Link>
+            <div className="flex flex-col justify-center overflow-hidden pl-2 xl:pl-4">
+              <div className="pt-0.5 text-xs font-medium text-white sm:pt-1">
+                {requestData.media.audiobookPublishYear}
+              </div>
+              <Link
+                href={`/audiobook/${requestData.media.audiobookAsin ?? requestData.media.tmdbId}`}
+                className="mr-2 min-w-0 truncate text-lg font-bold text-white hover:underline xl:text-xl"
+              >
+                {audiobookTitle}
+              </Link>
+              {audiobookAuthors.length > 0 && (
+                <div className="truncate text-sm text-gray-300">
+                  {audiobookAuthors.join(', ')}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="z-10 ml-4 mt-4 flex w-full flex-col justify-center gap-1 overflow-hidden pr-4 text-sm sm:ml-2 sm:mt-0 xl:flex-1 xl:pr-0">
+            <div className="card-field">
+              <span className="card-field-name">
+                {intl.formatMessage(globalMessages.status)}
+              </span>
+              {requestData.status === MediaRequestStatus.DECLINED ? (
+                <Badge badgeType="danger">
+                  {intl.formatMessage(globalMessages.declined)}
+                </Badge>
+              ) : requestData.status === MediaRequestStatus.FAILED ? (
+                <Badge badgeType="danger" href={`/audiobook/${requestData.media.audiobookAsin}`}>
+                  {intl.formatMessage(globalMessages.failed)}
+                </Badge>
+              ) : (
+                <StatusBadge
+                  status={requestData.media.status}
+                  downloadItem={requestData.media.downloadStatus}
+                  title={audiobookTitle}
+                  inProgress={(requestData.media.downloadStatus ?? []).length > 0}
+                  mediaType={requestData.type}
+                  serviceUrl={requestData.media.serviceUrl}
+                />
+              )}
+            </div>
+            <div className="card-field">
+              <span className="card-field-name">ASIN</span>
+              <span className="flex truncate text-sm text-gray-300">
+                {requestData.media.audiobookAsin}
+              </span>
+            </div>
+            {request.profileName && (
+              <div className="card-field">
+                <span className="card-field-name">
+                  {intl.formatMessage(messages.profileName)}
+                </span>
+                <span className="flex truncate text-sm text-gray-300">
+                  {request.profileName}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="z-10 mt-4 flex w-full flex-col justify-center space-y-2 pl-4 pr-4 xl:mt-0 xl:w-96 xl:items-end xl:pl-0">
+          {requestData.status === MediaRequestStatus.FAILED &&
+            hasPermission(Permission.MANAGE_REQUESTS) && (
+              <Button
+                className="w-full"
+                buttonType="primary"
+                disabled={isRetrying}
+                onClick={() => retryRequest()}
+              >
+                <ArrowPathIcon
+                  className={isRetrying ? 'animate-spin' : ''}
+                  style={{ animationDirection: 'reverse' }}
+                />
+                <span>
+                  {intl.formatMessage(
+                    isRetrying ? globalMessages.retrying : globalMessages.retry
+                  )}
+                </span>
+              </Button>
+            )}
+          {requestData.status !== MediaRequestStatus.PENDING &&
+            hasPermission(Permission.MANAGE_REQUESTS) && (
+              <ConfirmButton
+                onClick={() => deleteRequest()}
+                confirmText={intl.formatMessage(globalMessages.areyousure)}
+                className="w-full"
+              >
+                <TrashIcon />
+                <span>{intl.formatMessage(messages.deleterequest)}</span>
+              </ConfirmButton>
+            )}
+          {requestData.status === MediaRequestStatus.PENDING &&
+            hasPermission(Permission.MANAGE_REQUESTS) && (
+              <div className="flex w-full flex-row space-x-2">
+                <span className="w-full">
+                  <Button
+                    className="w-full"
+                    buttonType="success"
+                    onClick={() => modifyRequest('approve')}
+                    disabled={updatingType !== null}
+                  >
+                    {updatingType === 'approve' ? <Spinner /> : <CheckIcon />}
+                    <span>{intl.formatMessage(globalMessages.approve)}</span>
+                  </Button>
+                </span>
+                <span className="w-full">
+                  <Button
+                    className="w-full"
+                    buttonType="danger"
+                    onClick={() => modifyRequest('decline')}
+                    disabled={updatingType !== null}
+                  >
+                    {updatingType === 'decline' ? <Spinner /> : <XMarkIcon />}
+                    <span>{intl.formatMessage(globalMessages.decline)}</span>
+                  </Button>
+                </span>
+              </div>
+            )}
+          {requestData.status === MediaRequestStatus.PENDING &&
+            !hasPermission(Permission.MANAGE_REQUESTS) &&
+            requestData.requestedBy.id === user?.id && (
+              <ConfirmButton
+                onClick={() => deleteRequest()}
+                confirmText={intl.formatMessage(globalMessages.areyousure)}
+                className="w-full"
+              >
+                <XMarkIcon />
+                <span>{intl.formatMessage(messages.cancelRequest)}</span>
+              </ConfirmButton>
+            )}
+        </div>
+      </div>
+    );
+  }
 
   if (!title && !error) {
     return (
