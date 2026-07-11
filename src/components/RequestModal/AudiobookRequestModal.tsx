@@ -39,6 +39,7 @@ const AudiobookRequestModal = ({
       await axios.post('/api/v1/request', {
         mediaType: MediaType.AUDIOBOOK,
         mediaId: audiobook.id,
+        is4k: false,
         asin: audiobook.asin,
         isbn: audiobook.isbn,
         title: audiobook.title,

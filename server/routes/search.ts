@@ -15,7 +15,15 @@ const searchRoutes = Router();
 
 searchRoutes.get('/audiobook', async (req, res, next) => {
   try {
-    const query = req.query.query as string;
+    const query = (req.query.query as string | undefined)?.trim();
+    if (!query || query === 'undefined') {
+      return res.status(200).json({
+        page: 1,
+        totalPages: 1,
+        totalResults: 0,
+        results: [],
+      });
+    }
     const settings = getSettings();
     const listenarrSettings =
       settings.listenarr.find((server) => server.isDefault) ??

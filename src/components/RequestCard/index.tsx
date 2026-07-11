@@ -19,7 +19,7 @@ import {
   TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid';
-import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
+import { MediaRequestStatus, MediaStatus, MediaType } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { NonFunctionProperties } from '@server/interfaces/api/common';
 import type { MovieDetails } from '@server/models/Movie';
@@ -231,8 +231,11 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
     'approve' | 'decline' | null
   >(null);
   const [showEditModal, setShowEditModal] = useState(false);
+  const isAudiobook = request.type === MediaType.AUDIOBOOK;
   const url =
-    request.type === 'movie'
+    isAudiobook
+      ? null
+      : request.type === 'movie'
       ? `/api/v1/movie/${request.media.tmdbId}`
       : `/api/v1/tv/${request.media.tmdbId}`;
 
@@ -310,6 +313,61 @@ const RequestCard = ({ request, onTitleData }: RequestCardProps) => {
       onTitleData(request.id, title);
     }
   }, [title, onTitleData, request]);
+
+  if (isAudiobook && requestData) {
+    const audiobookTitle =
+      requestData.media.audiobookTitle ??
+      intl.formatMessage(messages.unknowntitle);
+    const audiobookAuthors = requestData.media.audiobookAuthors
+      ?.split('|')
+      .filter(Boolean);
+
+    return (
+      <div
+        ref={ref}
+        className="relative flex w-72 overflow-hidden rounded-xl bg-gray-800 p-4 text-gray-400 shadow ring-1 ring-gray-700 sm:w-96"
+        data-testid="request-card"
+      >
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Link
+            href={`/audiobook/${requestData.media.audiobookAsin}`}
+            className="truncate text-base font-bold text-white hover:underline sm:text-lg"
+          >
+            {audiobookTitle}
+          </Link>
+          {audiobookAuthors && audiobookAuthors.length > 0 && (
+            <div className="truncate text-sm text-gray-300">
+              {audiobookAuthors.join(', ')}
+            </div>
+          )}
+          <div className="mt-2 flex items-center text-sm sm:mt-1">
+            <span className="mr-2 hidden font-bold sm:block">
+              {intl.formatMessage(globalMessages.status)}
+            </span>
+            {requestData.status === MediaRequestStatus.DECLINED ||
+            requestData.status === MediaRequestStatus.FAILED ? (
+              <Badge badgeType="danger">
+                {requestData.status === MediaRequestStatus.DECLINED
+                  ? intl.formatMessage(globalMessages.declined)
+                  : intl.formatMessage(globalMessages.failed)}
+              </Badge>
+            ) : (
+              <StatusBadge
+                status={requestData.media.status}
+                downloadItem={requestData.media.downloadStatus}
+                title={audiobookTitle}
+                inProgress={(requestData.media.downloadStatus ?? []).length > 0}
+                is4k={false}
+                mediaType={MediaType.AUDIOBOOK}
+                plexUrl={plexUrl}
+                serviceUrl={requestData.media.serviceUrl}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!title && !error) {
     return (
