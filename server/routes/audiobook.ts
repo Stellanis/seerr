@@ -8,14 +8,28 @@ const audiobookRoutes = Router();
 
 audiobookRoutes.get<{ asin: string }>('/:asin', async (req, res, next) => {
   try {
-    const asin = req.params.asin.trim().toUpperCase();
-    const media = await getRepository(Media).findOne({
+    const identifier = req.params.asin.trim();
+    const asin = identifier.toUpperCase();
+    const mediaRepository = getRepository(Media);
+    let media = await mediaRepository.findOne({
       where: {
         mediaType: MediaType.AUDIOBOOK,
         audiobookAsin: asin,
       },
       relations: { requests: true },
     });
+
+    // Older audiobook requests may not have an ASIN persisted. Their cards link
+    // to the generated media ID, so accept that format as a fallback.
+    if (!media && /^\d+$/.test(identifier)) {
+      media = await mediaRepository.findOne({
+        where: {
+          mediaType: MediaType.AUDIOBOOK,
+          tmdbId: Number(identifier),
+        },
+        relations: { requests: true },
+      });
+    }
 
     if (!media) {
       return next({ status: 404, message: 'Audiobook not found.' });
