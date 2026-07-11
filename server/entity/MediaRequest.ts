@@ -66,6 +66,9 @@ export class MediaRequest {
     const userRepository = getRepository(User);
     const settings = getSettings();
 
+    // Audiobooks have no 4K variant, and their request modal omits this field.
+    requestBody.is4k ??= false;
+
     let requestUser = user;
 
     if (

@@ -3,10 +3,14 @@ import { audiobookAsinToMediaId } from '@server/entity/MediaRequest';
 import type Media from '@server/entity/Media';
 
 const namesFrom = (
-  value?: string[] | { name?: string | null }[] | null
+  value?: string | string[] | { name?: string | null }[] | null
 ): string[] => {
   if (!value) {
     return [];
+  }
+
+  if (typeof value === 'string') {
+    return [value];
   }
 
   return value
@@ -59,8 +63,8 @@ export const mapListenarrResult = (
     isbn: isbnFrom(result.isbn),
     title: result.title,
     subtitle: result.subtitle,
-    authors: namesFrom(result.authors),
-    narrators: namesFrom(result.narrators),
+    authors: namesFrom(result.authors ?? result.author),
+    narrators: namesFrom(result.narrators ?? result.narrator),
     series: result.series,
     seriesNumber: result.seriesNumber,
     publishYear: result.publishYear,

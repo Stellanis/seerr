@@ -20,8 +20,10 @@ export interface ListenarrMetadataSearchResult {
   asin?: string | null;
   title?: string | null;
   subtitle?: string | null;
-  authors?: string[] | { name?: string | null }[] | null;
-  narrators?: string[] | { name?: string | null }[] | null;
+  author?: string | null;
+  authors?: string | string[] | { name?: string | null }[] | null;
+  narrator?: string | null;
+  narrators?: string | string[] | { name?: string | null }[] | null;
   imageUrl?: string | null;
   runtime?: number | null;
   runtimeMinutes?: number | null;
@@ -115,7 +117,6 @@ class ListenarrAPI extends ExternalAPI {
     metadata: ListenarrMetadataSearchResult;
     monitored: boolean;
     qualityProfileId?: number | null;
-    rootFolderPath?: string | null;
     searchOnAdd?: boolean;
   }): Promise<ListenarrAudiobook> {
     return this.post<ListenarrAudiobook>(
@@ -125,7 +126,6 @@ class ListenarrAPI extends ExternalAPI {
         monitored: options.monitored,
         qualityProfileId: options.qualityProfileId,
         autoSearch: options.searchOnAdd,
-        destinationPath: options.rootFolderPath,
       },
       undefined,
       0

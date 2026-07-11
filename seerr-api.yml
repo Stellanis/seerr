@@ -6581,7 +6581,7 @@ paths:
               properties:
                 mediaType:
                   type: string
-                  enum: [movie, tv]
+                  enum: [movie, tv, audiobook]
                   example: movie
                 mediaId:
                   type: number

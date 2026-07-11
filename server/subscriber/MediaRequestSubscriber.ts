@@ -945,7 +945,6 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         metadata,
         monitored: true,
         qualityProfileId: entity.profileId ?? listenarrSettings.activeProfileId,
-        rootFolderPath: entity.rootFolder ?? listenarrSettings.activeDirectory,
         searchOnAdd: !listenarrSettings.preventSearch,
       })
       .then(async (createdAudiobook) => {
