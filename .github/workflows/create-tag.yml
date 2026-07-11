@@ -48,6 +48,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
+      actions: write
       contents: write
     needs: determine-tag-version
     env:
@@ -88,3 +89,6 @@ jobs:
         run: |
           git tag ${TAG_VERSION}
           git push origin ${TAG_VERSION}
+
+      - name: Trigger release
+        run: gh workflow run "Seerr Release" --ref ${TAG_VERSION}
